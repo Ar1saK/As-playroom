@@ -82,3 +82,19 @@ import subprocess
 out=os.path.abspath(sys.argv[1]) if len(sys.argv)>1 else os.path.join(BASE,'car_drive.mp4')
 subprocess.run(['ffmpeg','-y','-loglevel','error','-framerate','24','-i',S+'/carseq/%04d.png','-vf','scale=1920:1080:flags=lanczos,format=yuv420p','-c:v','libx264','-crf','18','-movflags','+faststart',out],check=True)
 print('done ->',out)
+
+# ---- 背景透過版（空・芝・影を透明に）: 出力ファイル名の .mp4 を _alpha.mov にしたものを書き出す
+def key(img):
+    hsv=np.asarray(img.convert('HSV')).astype(int)
+    bg=(hsv[...,0]>=36)&(hsv[...,0]<=165)&(hsv[...,1]>=30)
+    m=Image.fromarray((~bg).astype(np.uint8)*255,'L')
+    m=m.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    m=m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
+    o=img.convert('RGBA'); o.putalpha(m); return o
+ad=os.path.join(S,'alphaseq'); os.makedirs(ad,exist_ok=True)
+for i in range(N):
+    key(Image.open(f'{S}/carseq/{i:04d}.png').convert('RGB')).resize((1920,1080),Image.LANCZOS).save(f'{ad}/{i:04d}.png')
+aout=os.path.splitext(out)[0]+'_alpha.mov'
+subprocess.run(['ffmpeg','-y','-loglevel','error','-framerate','24','-i',ad+'/%04d.png','-c:v','prores_ks','-profile:v','4444',
+                '-pix_fmt','yuva444p10le',aout],check=True)
+print('done ->',aout)
