@@ -86,10 +86,43 @@ print('done ->',out)
 # ---- 背景透過版（空・芝・影を透明に）: 出力ファイル名の .mp4 を _alpha.mov にしたものを書き出す
 def key(img):
     hsv=np.asarray(img.convert('HSV')).astype(int)
-    bg=(hsv[...,0]>=36)&(hsv[...,0]<=165)&(hsv[...,1]>=30)
+    hh,ss,vv=hsv[...,0],hsv[...,1],hsv[...,2]
+    bg=(hh>=36)&(hh<=165)&(ss>=30)&(vv>=80)           # ごく暗い部分（タイヤ・車体の下側）は残す
     m=Image.fromarray((~bg).astype(np.uint8)*255,'L')
     m=m.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
-    m=m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
+    m=m.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    # 囲まれた小さな穴（窓ガラスの空の映り込みなど）だけを埋める。人と人の間・ドアの隙間などの大きな穴は透明のまま
+    full=np.asarray(m)
+    bb=m.getbbox()
+    if bb:
+        x0_,y0_,x1_,y1_=bb
+        c=Image.new('L',(x1_-x0_+2,y1_-y0_+2),0); c.paste(m.crop(bb),(1,1))
+        ImageDraw.floodfill(c,(0,0),128)                 # 外側の背景 = 128
+        a=np.asarray(c).copy()
+        # 穴の連結成分を行ごとのランで簡易ラベリング（union-find）
+        hole=(a==0); lab=np.zeros(a.shape,np.int32); parent=[0]
+        def find(i):
+            while parent[i]!=i: parent[i]=parent[parent[i]]; i=parent[i]
+            return i
+        H_,W_=a.shape
+        for y in range(H_):
+            row=hole[y]
+            if not row.any(): continue
+            xs=np.flatnonzero(np.diff(np.concatenate(([0],row.view(np.int8),[0]))))
+            for st,en in zip(xs[::2],xs[1::2]):
+                parent.append(len(parent)); L=len(parent)-1
+                lab[y,st:en]=L
+                if y>0:
+                    for u in np.unique(lab[y-1,st:en]):
+                        if u: ru,rl=find(u),find(L); parent[max(ru,rl)]=min(ru,rl)
+        if len(parent)>1:
+            roots=np.array([find(i) for i in range(len(parent))])
+            R=roots[lab]; area=np.bincount(R.ravel())
+            small=(R>0)&(area[R]<1800)
+            a[small]=255; a[hole&~small]=128
+        out=np.where(a[1:-1,1:-1]==128,0,255).astype(np.uint8)
+        full=np.zeros_like(full); full[y0_:y1_,x0_:x1_]=out
+    m=Image.fromarray(full).filter(ImageFilter.GaussianBlur(0.8))
     o=img.convert('RGBA'); o.putalpha(m); return o
 ad=os.path.join(S,'alphaseq'); os.makedirs(ad,exist_ok=True)
 for i in range(N):
