@@ -219,3 +219,4 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 golf_anim/out/
+car_anim/car_drive.mp4
