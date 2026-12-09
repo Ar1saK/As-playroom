@@ -38,7 +38,7 @@ msk=Image.new('L',(W,H),0); ImageDraw.Draw(msk).rectangle((x0-10,y0-15,x1+14,y1+
 plate=Image.composite(plate.filter(ImageFilter.GaussianBlur(1.2)),plate,msk.filter(ImageFilter.GaussianBlur(3)).point(lambda v:255 if 0<v<255 else 0))
 plate.save(S+'/car_plate.png')
 # ---- timeline
-seq=[0]*4+[1,2,3,4,5,6,7,8]+[9]*2+[10]*4          # 8fps still frames (0-based)
+seq=[0]*4+[k for k in range(1,9) for _ in range(3)]+[9]*3+[10]*4   # 8fps ticks; people frames 0.375s each
 T_STILL=len(seq)/8; T_DRIVE=3.2; T_END=1.2
 N=int(round((T_STILL+T_DRIVE+T_END)*FPS))
 start=(cx0,cy0+ch)                             # bottom-left of car
